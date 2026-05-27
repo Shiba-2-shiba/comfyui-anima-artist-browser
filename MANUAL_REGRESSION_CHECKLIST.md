@@ -7,6 +7,12 @@ Run this checklist after each refactor phase that changes behavior.
 - Create the node and confirm it renders correctly.
 - Confirm slot summary is visible.
 - Confirm selecting artists updates the correct slot.
+- Confirm `output_format = Browser default (@artist,@artist)` still outputs `@artist,@artist`.
+- Confirm `output_format = Mixer comma (artist, artist)` outputs tags without `@`.
+- Confirm `output_format = Mixer newline` outputs one artist per line without `@`.
+- Confirm `weight_n = 1.0` omits weight syntax.
+- Confirm Browser default with `weight_n != 1.0` outputs `@artist:weight`.
+- Confirm Mixer formats with `weight_n != 1.0` output `::artist::weight`.
 - Confirm clear resets all slots.
 
 ## Browser

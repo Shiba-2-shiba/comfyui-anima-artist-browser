@@ -47,6 +47,10 @@ Anima Artist Browser
   2 枠目のアーティストタグです。
 * `artist_3`
   3 枠目のアーティストタグです。
+* `output_format`
+  出力形式です。既定値は従来互換の `Browser default (@artist,@artist)` です。
+* `weight_1` / `weight_2` / `weight_3`
+  各 artist スロットの重みです。`1.0` の場合は出力へ重み表記を追加しません。
 
 ### 出力
 
@@ -59,6 +63,17 @@ Anima Artist Browser
 ```
 
 空のスロットは無視され、選択済みの artist だけが左から順に連結されます。
+
+`Anima-Artist-Mixer` の `AnimaArtistPack.artist_chain` へ直接つなぐ場合は、`output_format` を `Mixer comma (artist, artist)` または `Mixer newline` に変更します。Mixer 用形式では先頭の `@` を外して出力します。
+
+各スロットの `weight_n` が `1.0` 以外の場合、出力形式に応じて重み表記を追加します。
+
+```text
+Browser default: @artist:1.5
+Mixer formats:  ::artist::1.5
+```
+
+`Mixer comma` / `Mixer newline` の重み表記は、`Anima-Artist-Mixer` の linear injection-layer weight syntax に合わせています。
 
 ---
 
@@ -73,6 +88,45 @@ Anima Artist Browser
 ```text
 Anima Artist Browser
    └─ artist_string -> downstream string input
+```
+
+### Anima-Artist-Mixer へ接続する場合
+
+`Anima-Artist-Mixer` を併用する場合は、`Anima Artist Browser` の `artist_string` を `AnimaArtistPack` の `artist_chain` に接続します。通常プロンプトは Browser 側には含めず、`AnimaArtistPack` の `base_prompt` に入力します。
+
+```text
+Anima Artist Browser
+  ├─ output_format = Mixer newline
+  └─ artist_string -> AnimaArtistPack.artist_chain
+
+AnimaArtistPack
+  ├─ clip
+  ├─ artist_chain <- Anima Artist Browser.artist_string
+  └─ base_prompt  <- 通常プロンプト
+
+AnimaArtistCrossAttn
+  ├─ model
+  └─ artist_pack <- AnimaArtistPack.artist_pack
+```
+
+推奨設定:
+
+```text
+output_format = Mixer newline
+weight_1/2/3  = 1.0  # 重みなし。必要なスロットだけ変更
+```
+
+`weight_n` を `1.0` 以外にすると、Mixer 用形式では `::artist::weight` を出力します。これは `Anima-Artist-Mixer` の linear injection-layer weight syntax に合わせた表記です。
+
+```text
+weight_1 = 1.5
+weight_2 = 0.5
+weight_3 = 1.0
+
+Mixer newline output:
+::artist one::1.5
+::artist two::0.5
+artist three
 ```
 
 ---
@@ -163,6 +217,7 @@ favorites に登録済みで、かつ現在スロットに入っている artist
 * このノードの出力は `STRING` です
 * `KSampler` に直接つなぐことはできません
 * 出力は artist タグ文字列のみで、base prompt は含みません
+* `Anima-Artist-Mixer` 連携時の通常プロンプトは、後段の `AnimaArtistPack` の `base_prompt` に入力します
 * 空スロットは空文字を返します
 
 ---
