@@ -1,3 +1,4 @@
+import { isRootNodeAlive, rootGraph, rootNodes } from "./comfy_host.js";
 import { app } from "../../scripts/app.js";
 import { injectCSS } from "./styles.js";
 import { AutoCycle } from "./autocycle.js";
@@ -18,22 +19,17 @@ const INITIAL_GRAPH_SWEEP_DELAYS = [0, 320];
 
 function isAnimaNode(node) {
     const cls = String(node?.comfyClass || node?.type || node?.constructor?.comfyClass || "");
-    const title = String(node?.title || "");
-    return cls === "AnimaArtistBrowser" || title.includes("Anima Artist Browser");
+    return cls === "AnimaArtistBrowser";
 }
 
 function refreshNodeCanvas(node) {
     if (!node) return;
     try {
         node.setDirtyCanvas?.(true, true);
-        app.graph?.setDirtyCanvas?.(true, true);
+        rootGraph()?.setDirtyCanvas?.(true, true);
     } catch (error) {
         logWarn("Failed to refresh node canvas", error);
     }
-}
-
-function isNodeAlive(node) {
-    return !!node && Array.isArray(app.graph?._nodes) && app.graph._nodes.includes(node);
 }
 
 function growNodeIfNeeded(node) {
@@ -41,7 +37,7 @@ function growNodeIfNeeded(node) {
     try {
         const current = normalizeSizePair(node.size) || [0, 0];
         const stored = readStoredNodeSize(node) || current;
-        const computed = Array.isArray(node.computeSize?.()) ? node.computeSize() : null;
+        const computed = normalizeSizePair(node.computeSize?.());
         if (!computed || computed.length !== 2) {
             refreshNodeCanvas(node);
             return;
@@ -74,7 +70,7 @@ function patchNode(node, force = false) {
     if (nodeUiChanged) {
         LAYOUT_REFRESH_DELAYS.forEach((delay, index) => {
             scheduleNodeTimer(node, `layout_${index}`, delay, () => {
-                if (!isNodeAlive(node)) return;
+                if (!isRootNodeAlive(node)) return;
                 growNodeIfNeeded(node);
             });
         });
@@ -86,7 +82,7 @@ function ensureNodeUi(node, force = false) {
 }
 
 function patchExistingNodes() {
-    const nodes = app.graph?._nodes || [];
+    const nodes = rootNodes();
     for (const node of nodes) {
         ensureNodeUi(node);
     }
@@ -123,7 +119,7 @@ app.registerExtension({
     setup() {
         ensureQueuePromptHook({
             isAnimaNode,
-            isNodeAlive,
+            isNodeAlive: isRootNodeAlive,
             refreshNodeCanvas,
         });
         INITIAL_GRAPH_SWEEP_DELAYS.forEach((delay) => {

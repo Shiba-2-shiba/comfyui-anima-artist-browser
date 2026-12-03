@@ -1,6 +1,7 @@
 import { AutoCycle } from "./autocycle.js";
-import { MAX_ARTIST_SLOTS, clampSlotIndex } from "./slot_state.js";
+import { MAX_ARTIST_SLOTS } from "./slot_state.js";
 import { clearArtistSlots } from "./utils.js";
+import { refreshSlotSummary } from "./slot_summary.js";
 import {
     normalizeQueueMode,
     readAutoQueue,
@@ -10,9 +11,6 @@ import {
     writePinFavorites,
     writeQueueMode,
 } from "./queue_settings.js";
-
-const TAG_DISPLAY_MAX_WIDTH = 390;
-const TAG_DISPLAY_MARGIN_X = 20;
 
 function ensureWidgetArray(node) {
     if (!node) return [];
@@ -116,92 +114,32 @@ function ensureAutoQueueWidget(node, refreshNodeCanvas) {
     return !!widget;
 }
 
-function resolveDrawWidth(node, width) {
-    const nodeWidth = Array.isArray(node?.size) ? Number(node.size[0]) : 0;
-    const widgetWidth = Number(width) || nodeWidth || 0;
-    const resolved = nodeWidth > 0 ? Math.min(widgetWidth, nodeWidth) : widgetWidth;
-    return Math.max(0, Math.min(resolved, TAG_DISPLAY_MAX_WIDTH));
-}
-
-function setMonoFont(ctx, size, weight = 500) {
-    ctx.font = `${weight} ${size}px 'JetBrains Mono',monospace`;
-}
-
-function fitText(ctx, text, maxWidth, maxSize = 12, minSize = 8) {
-    let size = maxSize;
-    setMonoFont(ctx, size);
-    while (size > minSize && ctx.measureText(text).width > maxWidth) {
-        size -= 1;
-        setMonoFont(ctx, size);
-    }
-    if (ctx.measureText(text).width <= maxWidth) {
-        return text;
-    }
-
-    const ellipsis = "...";
-    let clipped = text;
-    while (clipped && ctx.measureText(`${clipped}${ellipsis}`).width > maxWidth) {
-        clipped = clipped.slice(0, -1);
-    }
-    return clipped ? `${clipped}${ellipsis}` : "";
-}
-
 function ensureTagDisplayWidget(node) {
-    if (!node || typeof node.addCustomWidget !== "function") return false;
+    if (typeof node?.addDOMWidget !== "function") return false;
     const widgets = ensureWidgetArray(node);
-    const existing = widgets.find((widget) => String(widget?.name || "") === "_tag_display");
-    if (existing) return false;
+    if (widgets.some(widget => widget?.name === "_tag_display")) return false;
 
-    node.addCustomWidget({
-        name: "_tag_display",
-        type: "anima_tag",
-        value: "",
-        draw(ctx, n, width, y) {
-            const tags = Array.isArray(n._currentTags) ? n._currentTags : [];
-            const currentSlot = clampSlotIndex(n._currentSlot, MAX_ARTIST_SLOTS);
-            const drawWidth = resolveDrawWidth(n, width);
-            const rowX = TAG_DISPLAY_MARGIN_X;
-            const rowWidth = Math.max(0, drawWidth - (rowX * 2));
-            const slotLabelWidth = 36;
-            const tagX = rowX + slotLabelWidth;
-            const tagWidth = Math.max(0, rowWidth - slotLabelWidth - 8);
-            ctx.save();
-            for (let i = 0; i < MAX_ARTIST_SLOTS; i += 1) {
-                const rowY = y + 2 + (i * 22);
-                const active = i === currentSlot;
-                const tag = tags[i];
-                ctx.fillStyle = active ? "#151522" : "#0f0f18";
-                ctx.strokeStyle = active ? "#5f6db4" : "#1e1e30";
-                ctx.lineWidth = active ? 1.5 : 1;
-                ctx.beginPath();
-                if (typeof ctx.roundRect === "function") {
-                    ctx.roundRect(rowX, rowY, rowWidth, 18, 4);
-                } else {
-                    ctx.rect(rowX, rowY, rowWidth, 18);
-                }
-                ctx.fill();
-                ctx.stroke();
-
-                ctx.fillStyle = active ? "#b7c2ff" : "#606080";
-                setMonoFont(ctx, 10);
-                ctx.textAlign = "left";
-                ctx.fillText(`S${i + 1}`, 14, rowY + 12);
-
-                const label = tag ? `@${tag.replace(/_/g, " ")}` : "(empty)";
-                ctx.fillStyle = tag ? "#d7d9e8" : "#5e6278";
-                ctx.textAlign = "center";
-                ctx.save();
-                ctx.beginPath();
-                ctx.rect(tagX, rowY, tagWidth, 18);
-                ctx.clip();
-                ctx.fillText(fitText(ctx, label, tagWidth), tagX + (tagWidth / 2), rowY + 12);
-                ctx.restore();
-            }
-            ctx.restore();
-        },
-        computeSize() { return [0, 72]; },
+    const summary = document.createElement("div");
+    summary.className = "anima-node-slot-summary";
+    summary.setAttribute("aria-label", "Artist slots");
+    for (let i = 0; i < MAX_ARTIST_SLOTS; i++) {
+        const row = document.createElement("div");
+        row.className = "anima-node-slot-row";
+        const label = document.createElement("span");
+        label.textContent = `S${i + 1}`;
+        const value = document.createElement("span");
+        row.append(label, value);
+        summary.append(row);
+    }
+    const widget = node.addDOMWidget("_tag_display", "anima_tag", summary, {
         serialize: false,
+        getHeight: () => 68,
+        getMinHeight: () => 68,
+        getMaxHeight: () => 68,
+        margin: 5,
     });
+    widget.serialize = false;
+    refreshSlotSummary(node);
     return true;
 }
 

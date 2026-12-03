@@ -5,6 +5,13 @@ export function injectCSS() {
     s.textContent = `
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap');
 
+.anima-node-slot-summary { pointer-events:none; display:grid; grid-template-rows:repeat(3, 1fr); gap:3px; width:100%; box-sizing:border-box; overflow:hidden; color:#d7d9e8; font:11px ui-monospace, monospace; }
+.anima-node-slot-row { display:grid; grid-template-columns:2.5em minmax(0, 1fr); align-items:center; padding:0 5px; background:#0f0f18; border:1px solid #26263c; border-radius:4px; }
+.anima-node-slot-row > span { min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.anima-node-slot-row > span:first-child { color:#9393b3; }
+.anima-node-slot-row.active { background:#151522; border-color:#5f6db4; }
+.anima-node-slot-row.active > span:first-child { color:#b7c2ff; }
+
 #anima-browser { position:fixed; inset:0; z-index:99998; display:flex; align-items:center; justify-content:center; font-family:'Inter',sans-serif; }
 #anima-browser.hidden { display:none; }
 #anima-browser .backdrop { position:absolute; inset:0; background:rgba(0,0,0,.8); backdrop-filter:blur(10px); }

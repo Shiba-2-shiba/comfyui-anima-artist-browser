@@ -1,7 +1,8 @@
 import { app } from "../../scripts/app.js";
 import { api } from "../../scripts/api.js";
+import { isNodeAttached, isRootNodeAlive } from "./comfy_host.js";
 import { Data } from "./data.js";
-import { logError, logWarn } from "./logger.js";
+import { logWarn } from "./logger.js";
 import { applyStyle, getNodeSlotState, replaceArtistSlots, setCurrentArtistSlot } from "./utils.js";
 import {
     loadFavoriteTagSet,
@@ -26,6 +27,9 @@ export const AutoCycle = (() => {
     let _node = null;
     let _count = 0;
     let _queueWasActive = false;
+    let _generation = 0;
+    let _advancing = false;
+    let _advanceWhenReady = false;
     const _listeners = new Set();
 
     function _notify(event, payload = {}) {
@@ -53,82 +57,77 @@ export const AutoCycle = (() => {
         return "Fixed";
     }
 
+    function sameSelection(left, right) {
+        return left.currentSlot === right.currentSlot
+            && left.tags.every((tag, index) => tag === right.tags[index]);
+    }
+
     async function _advance() {
         if (!_running || !_node) return;
-
-        if (!app.graph || !app.graph._nodes.includes(_node)) {
+        if (_advancing) {
+            _advanceWhenReady = true;
+            return;
+        }
+        const node = _node;
+        const generation = _generation;
+        const currentRun = () => _running && _generation === generation;
+        if (!isRootNodeAlive(node)) {
             stop();
             return;
         }
-
+        _advancing = true;
+        let changedState = null;
+        let previousState = null;
         try {
-            const mode = readQueueMode(_node);
-            const autoQueue = readAutoQueue(_node);
-            if (mode === "fixed") {
-                _count += 1;
-                if (autoQueue) {
-                    _setStatus(`queued #${_count} fixed artists`, true);
-                    _notify("applied", { artist: null, artists: [], changes: [], mode, autoQueue: true });
-                    _queueWasActive = true;
-                    app.queuePrompt(0, 1);
+            const mode = readQueueMode(node);
+            const autoQueue = readAutoQueue(node);
+            let update = { primaryArtist: null, changedArtists: [], changes: [] };
+            if (mode !== "fixed") {
+                const pinFavorites = readPinFavorites(node);
+                const [artists, favoriteTags] = await Promise.all([
+                    Data.all(),
+                    queueModeNeedsFavoriteTags(mode, pinFavorites) ? loadFavoriteTagSet() : new Set(),
+                ]);
+                if (!currentRun()) return;
+                if (!isRootNodeAlive(node)) { stop(); return; }
+                if (mode !== readQueueMode(node) || autoQueue !== readAutoQueue(node)
+                    || pinFavorites !== readPinFavorites(node)) return;
+                previousState = getNodeSlotState(node);
+                update = resolveQueueAdvance({ state: previousState, artists, mode, pinFavorites, favoriteTags });
+                if (!update.changes.length) {
+                    stop();
+                    _setStatus(artists.length ? "no eligible slots to advance" : "no artists available");
                     return;
                 }
-
-                _setStatus(`fixed artists ready - queue manually`, true);
-                _notify("applied", { artist: null, artists: [], changes: [], mode, autoQueue: false });
-                return;
+                changedState = replaceArtistSlots(node, update.nextState.tags, update.nextState.currentSlot);
             }
-
-            const artists = await Data.all();
-            if (!Array.isArray(artists) || !artists.length) {
-                _setStatus("no artists available", false);
-                stop();
-                return;
-            }
-
-            const previousState = getNodeSlotState(_node);
-            const pinFavorites = readPinFavorites(_node);
-            const favoriteTags = queueModeNeedsFavoriteTags(mode, pinFavorites)
-                ? await loadFavoriteTagSet(fetch)
-                : new Set();
-            const {
-                nextState,
-                changes,
-                primaryArtist,
-                changedArtists,
-            } = resolveQueueAdvance({
-                state: previousState,
-                artists,
-                mode,
-                pinFavorites,
-                favoriteTags,
-            });
-            if (!changes.length) {
-                _setStatus("no eligible slots to advance", false);
-                stop();
-                return;
-            }
-
-            replaceArtistSlots(_node, nextState.tags, nextState.currentSlot);
-            _count += 1;
-
-            const changeSummary = changes
-                .map((entry) => `S${entry.slotIndex + 1}`)
-                .join(", ");
 
             if (autoQueue) {
-                _setStatus(`queued #${_count} ${changeSummary}`, true);
-                _notify("applied", { artist: primaryArtist, artists: changedArtists, changes, mode, autoQueue: true });
-                _queueWasActive = true;
-                app.queuePrompt(0, 1);
-                return;
+                if (await app.queuePrompt(0, 1) === false) throw new Error("Queue rejected");
+                if (!currentRun()) return;
             }
-
-            _setStatus(`advanced #${_count} ${changeSummary} - queue manually`, true);
-            _notify("applied", { artist: primaryArtist, artists: changedArtists, changes, mode, autoQueue: false });
+            _count += 1;
+            const { primaryArtist, changedArtists, changes } = update;
+            const slots = changes.map(entry => `S${entry.slotIndex + 1}`).join(", ") || "fixed artists";
+            _setStatus(autoQueue ? `queued #${_count} ${slots}` : `${slots} ready - queue manually`, true);
+            _notify("applied", { artist: primaryArtist, artists: changedArtists, changes, mode, autoQueue });
         } catch (error) {
-            logError("AutoCycle advance failed", error);
+            if (!currentRun()) return;
+            if (changedState && isRootNodeAlive(node)
+                && sameSelection(changedState, getNodeSlotState(node))) {
+                replaceArtistSlots(node, previousState.tags, previousState.currentSlot);
+            }
+            logWarn("AutoCycle could not queue", error);
             stop();
+            _setStatus("Queue failed; loop stopped");
+        } finally {
+            if (_generation === generation) {
+                _advancing = false;
+                if (_advanceWhenReady) {
+                    _advanceWhenReady = false;
+                    void _advance();
+                }
+            }
         }
     }
 
@@ -186,6 +185,9 @@ export const AutoCycle = (() => {
     function stop() {
         if (!_running) return;
         _running = false;
+        _generation += 1;
+        _advancing = false;
+        _advanceWhenReady = false;
         if (_handler) {
             api.removeEventListener("status", _handler);
             _handler = null;
@@ -206,7 +208,7 @@ export const AutoCycle = (() => {
     }
 
     async function inject(node, artist, options = {}) {
-        _node = node;
+        if (!isNodeAttached(node)) return { ok: false, error: "This artist node is no longer active." };
         if (Number.isInteger(options?.slotIndex)) {
             setCurrentArtistSlot(node, options.slotIndex);
         }
@@ -220,10 +222,13 @@ export const AutoCycle = (() => {
         _notify("applied", { artist, node, manual: true, autoQueue });
 
         if (autoQueue) {
-            _setStatus(`queued manual @${String(artist?.tag || "").replace(/_/g, " ")}`, true);
-            _queueWasActive = true;
-            if ((app.ui.lastQueueSize || 0) === 0) {
-                app.queuePrompt(0, 1);
+            if ((app.ui?.lastQueueSize || 0) !== 0) return result;
+            try {
+                if (await app.queuePrompt(0, 1) === false) throw new Error("Queue rejected");
+                _setStatus(`queued manual @${String(artist?.tag || "").replace(/_/g, " ")}`, true);
+            } catch (error) {
+                logWarn("Auto Queue could not submit the selected artist", error);
+                _setStatus("Queue failed; selected artist kept");
             }
             return result;
         }

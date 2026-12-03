@@ -42,3 +42,15 @@ Run this checklist after each refactor phase that changes behavior.
 - Confirm play/stop UI updates.
 - Confirm loop behavior still advances as expected.
 - Confirm stopping exits cleanly.
+
+## Modern frontend and subpath
+
+- In Classic and Nodes 2.0, verify all three artist summaries are visible,
+  then apply an artist to slot 2 and confirm its text updates.
+- Import an older positional workflow; check artist tags, weights, and output
+  format before Queue.
+- Reject a queue with an invalid graph: slots must remain unchanged.
+- Serve behind a subpath: the artist list, local preview files, and favorites
+  must all use that subpath. Check write access separately with the existing
+  local-token policy; do not enable remote mutations just to view artists.
+- See [the automated compatibility smoke tests](tests/browser/README.md).

@@ -1,3 +1,4 @@
+import { fetchComfyApi } from "./comfy_host.js";
 import { CACHE_KEY, CACHE_TTL } from "./config.js";
 import { logWarn } from "./logger.js";
 
@@ -18,7 +19,7 @@ export const Data = (() => {
         }
 
         try {
-            const r = await fetch("/anima/artists");
+            const r = await fetchComfyApi("/anima/artists");
             if (r.ok) {
                 const list = await r.json();
                 list.forEach(a => {

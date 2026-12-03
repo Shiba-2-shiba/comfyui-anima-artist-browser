@@ -1,3 +1,4 @@
+import { fetchComfyApi } from "./comfy_host.js";
 import { buildSlotState } from "./slot_state.js";
 import { logWarn } from "./logger.js";
 
@@ -142,7 +143,7 @@ export function writeAutoQueue(node, value) {
     return normalized;
 }
 
-export async function loadFavoriteTagSet(fetchImpl = fetch) {
+export async function loadFavoriteTagSet(fetchImpl = fetchComfyApi) {
     try {
         const response = await fetchImpl("/anima/favorites");
         if (!response.ok) return new Set();

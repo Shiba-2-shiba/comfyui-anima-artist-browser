@@ -1,4 +1,4 @@
-import { app } from "../../scripts/app.js";
+import { localAssetUrl, rootGraph } from "./comfy_host.js";
 import { CDN_BASE } from "./config.js";
 import { applyNodeSlotState } from "./node_runtime.js";
 import {
@@ -15,18 +15,18 @@ export function thumbUrl(artist, useCustom = false) {
     if (!id) return "";
 
     if (useCustom) {
-        return `/anima/images/custom/${id}.webp`;
+        return localAssetUrl(`/anima/images/custom/${encodeURIComponent(id)}.webp`);
     }
 
     const page = artist.p ?? 1;
     const preferLocal = !!(artist?._preferLocalThumb || artist?.localPreviewCached);
     if (preferLocal) {
-        return `/anima/images/${page}/${id}.webp`;
+        return localAssetUrl(`/anima/images/${encodeURIComponent(page)}/${encodeURIComponent(id)}.webp`);
     }
 
     const isOnline = localStorage.getItem("anima_online") === "true";
     if (!isOnline) {
-        return `/anima/images/${page}/${id}.webp`;
+        return localAssetUrl(`/anima/images/${encodeURIComponent(page)}/${encodeURIComponent(id)}.webp`);
     }
 
     return `${CDN_BASE}/images/${page}/${id}.webp`;
@@ -50,7 +50,7 @@ function setWidgetValue(node, widget, value) {
     }
     if (widget.callback) widget.callback(value);
     node?.setDirtyCanvas?.(true, true);
-    app.graph?.setDirtyCanvas?.(true, true);
+    rootGraph()?.setDirtyCanvas?.(true, true);
 }
 
 function readNodeSlotState(node) {
@@ -95,7 +95,7 @@ export function replaceArtistSlots(node, tags = [], currentSlot = 0) {
 
     applyNodeSlotState(node, next);
     node?.setDirtyCanvas?.(true, true);
-    app.graph?.setDirtyCanvas?.(true, true);
+    rootGraph()?.setDirtyCanvas?.(true, true);
     return next;
 }
 
@@ -106,7 +106,7 @@ export function setCurrentArtistSlot(node, slotIndex) {
     });
     applyNodeSlotState(node, next);
     node?.setDirtyCanvas?.(true, true);
-    app.graph?.setDirtyCanvas?.(true, true);
+    rootGraph()?.setDirtyCanvas?.(true, true);
     return next.currentSlot;
 }
 
